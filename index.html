@@ -59,7 +59,7 @@
 <body>
 <main>
   <h1>Тренажер білетів</h1>
-  <p class="sub">Сторінка постійно слухає мікрофон і реагує тільки на номер білета, «стоп» і «старт». Решту розмов ігнорує.</p>
+  <p class="sub">Сторінка постійно слухає мікрофон і реагує тільки на команди: номер білета, «стоп», «старт», «наступне», «назад» тощо. Решту розмов ігнорує.</p>
 
   <div class="card">
     <div class="row">
@@ -107,9 +107,11 @@
     <ul class="help">
       <li><b>«білет 5»</b> або просто <b>«п'ять»</b>: відкриває білет і починає читати</li>
       <li><b>«стоп»</b>: зупиняє на слові, яке щойно прозвучало</li>
-      <li><b>«старт»</b>: продовжує з того ж місця</li>
+      <li><b>«старт»</b> (або «продовжуй», «далі»): продовжує з того ж місця</li>
+      <li><b>«питання 2»</b>: переходить до питання поточного білета</li>
+      <li><b>«наступне»</b> / <b>«назад»</b>: інше питання; <b>«заново»</b>: питання з початку</li>
     </ul>
-    <div class="hint">Під час читання номер білета приймається тільки зі словом «білет».</div>
+    <div class="hint">Під час читання тренажер чекає тільки «стоп» (або номер білета зі словом «білет»). Решту команд кажіть на паузі.</div>
   </div>
 </main>
 
@@ -444,9 +446,13 @@
 
   // ---------- розпізнавання команд ----------
   function norm(t){ return (t || '').toLowerCase().replace(/[ʼ'’`]/g, '').replace(/ё/g, 'е').replace(/[^\p{L}\p{N}\s]/gu, ' ').replace(/\s+/g, ' ').trim(); }
-  var STOP = /^(стоп\S*|стоб|stop\S*|стопп)$/;
-  var START = /^(старт\S*|start\S*|стар|starts?)$/;
+  var STOP = /^(стоп\S*|стоб|stop\S*|зупини\S*|зупинк\S*|пауз\S*|стій|стоять|хватит|досить)$/;
+  var START = /^(старт\S*|start\S*|стар|продовж\S*|продолж\S*|поїхали|поехали|читай|далі|дальше|play)$/;
+  var NEXT = /^(наступн\S*|следующ\S*|next)$/;
+  var PREV = /^(назад|попередн\S*|предыдущ\S*|back)$/;
+  var AGAIN = /^(заново|спочатку|сначала|повтори\S*)$/;
   var TICKET = /^(біле\S*|биле\S*|білл\S*|ticket)$/;
+  var QUESTION = /^(питан\S*|вопрос\S*|question)$/;
   var NUMS = [['двадцят', 20], ['девятнадц', 19], ['вісімнадц', 18], ['восемнадц', 18], ['сімнадц', 17], ['семнадц', 17], ['шістнадц', 16], ['шестнадц', 16],
     ['пятнадц', 15], ['чотирнадц', 14], ['четырнадц', 14], ['тринадц', 13], ['дванадц', 12], ['двенадц', 12], ['одинадц', 11], ['одиннадц', 11],
     ['десят', 10], ['девят', 9], ['вісім', 8], ['восьм', 8], ['восем', 8], ['сім', 7], ['сьом', 7], ['сем', 7], ['седьм', 7], ['шіст', 6], ['шост', 6], ['шест', 6],
@@ -465,12 +471,17 @@
       var x = w[i];
       if (STOP.test(x)) out.push('stop');
       else if (START.test(x)) out.push('start');
+      else if (NEXT.test(x)) out.push('next');
+      else if (PREV.test(x)) out.push('prev');
+      else if (AGAIN.test(x)) out.push('again');
+      else if (QUESTION.test(x)) { var m = num(w[i + 1]); if (m) { out.push('q' + m); i++; } }
     }
     return out;
   }
   // Номер білета: «білет 5», «номер 5» або коротка фраза з одного числа («п'ять», «5»)
   function ticketNum(text){
     var w = norm(text).split(' ').filter(Boolean);
+    if (w.some(function(x){ return QUESTION.test(x); })) return null;   // «питання 2» — це не білет
     for (var i = 0; i < w.length; i++) if (TICKET.test(w[i]) || w[i] === 'номер') { var n = num(w[i + 1]); if (n) return { n: n, word: true }; }
     if (w.length >= 1 && w.length <= 2) {
       var m = 0;
@@ -490,7 +501,15 @@
     if (playing) return;                      // під час читання — тільки «стоп»
     if (Date.now() - pauseAt < 900) return;   // хвіст фрази, почутий до паузи
     if (cmd === 'start') play();
+    else if (cmd === 'next') goQuestion(st.q + 1, true);
+    else if (cmd === 'prev') goQuestion(st.q - 1, true);
+    else if (cmd === 'again') goQuestion(st.q, true);
+    else if (cmd[0] === 'q') goQuestion(+cmd.slice(1) - 1, true);
+    else return;
+    freshRec();
   }
+  // Після виконаної команди — свіжий сеанс розпізнавання, щоб наступна команда не загубилась у старій фразі
+  function freshRec(){ if (micOn) { stopRec(); scheduleRestart(200); } }
   // Номер білета чекаємо, поки фраза договорена («білет п'ять…надцять»): кінцевий результат або 1,2 с тиші
   var pendT = null, pendTimer = null, handledT = {};
   function offerTicket(i, tk, final){
@@ -507,6 +526,7 @@
     handledT[pendT.i] = 1;
     var n = pendT.n; pendT = null;
     selectTicket(n, true);
+    freshRec();
   }
 
   var rec = null, recActive = false, restartTimer = null, fails = 0, lastResultAt = 0, lastRecStart = 0, lastActivity = 0, gotResult = false, everHeard = false;
@@ -567,7 +587,7 @@
   function micStart(){
     if (!SR) { $('sub').textContent = 'Цей браузер не розпізнає мову — команди голосом недоступні, працюють кнопки.'; return; }
     micOn = true; fails = 0; startRec(); keepAwake(); setStatus();
-    $('sub').textContent = 'Скажіть номер білета, «стоп» або «старт».';
+    $('sub').textContent = 'Скажіть номер білета, «стоп», «старт», «наступне» або «назад».';
   }
   function micStop(){ micOn = false; stopRec(); setStatus(); $('sub').textContent = 'Мікрофон вимкнено — працюють тільки кнопки'; }
 
