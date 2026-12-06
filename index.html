@@ -1,0 +1,517 @@
+<!doctype html>
+<html lang="uk">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<title>Тренажер білетів</title>
+<style>
+:root{--bg:#f5f4f0;--card:#fff;--ink:#1c1e21;--muted:#646a72;--line:#e2e0da;--acc:#2a6f97;--mark:#ffe27a;--ok:#2f8f5b;--bad:#c0392b}
+@media (prefers-color-scheme:dark){:root{--bg:#121416;--card:#1c1f22;--ink:#ecebe7;--muted:#9aa0a7;--line:#2b2f33;--acc:#6db3dc;--mark:#7a6416}}
+*{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
+body{margin:0;background:var(--bg);color:var(--ink);font:17px/1.55 -apple-system,system-ui,"Segoe UI",Roboto,sans-serif;padding-bottom:calc(150px + env(safe-area-inset-bottom))}
+.wrap{max-width:760px;margin:0 auto;padding:12px 14px}
+h1{font-size:21px;margin:6px 0 10px}
+.tickets{display:flex;flex-wrap:wrap;gap:7px}
+.tickets button{min-width:46px;height:42px;border-radius:10px;border:1px solid var(--line);background:var(--card);color:var(--ink);font-size:17px;font-weight:600}
+.tickets button.on{background:var(--acc);border-color:var(--acc);color:#fff}
+.tickets button.seen:not(.on){border-color:var(--acc)}
+.status{display:flex;align-items:center;gap:8px;margin:12px 0 4px;font-size:15px;color:var(--muted)}
+.dot{width:10px;height:10px;border-radius:50%;background:#999;flex:none}
+.dot.live{background:var(--ok);box-shadow:0 0 0 4px rgba(47,143,91,.2)}
+.heard{font-size:13px;color:var(--muted);min-height:18px;overflow:hidden;white-space:nowrap;text-overflow:ellipsis}
+.q{background:var(--card);border:1px solid var(--line);border-radius:14px;margin:10px 0;overflow:hidden}
+.q .h{padding:12px 14px;font-weight:650;display:flex;gap:10px;cursor:pointer}
+.q .h small{color:var(--acc);font-weight:700;flex:none}
+.q .b{display:none;padding:0 14px 14px;white-space:pre-wrap;font-size:17px}
+.q.cur{border-color:var(--acc)}
+.q.cur .b{display:block}
+mark{background:var(--mark);color:inherit;border-radius:3px;padding:0 1px}
+.bar{position:fixed;left:0;right:0;bottom:0;background:var(--card);border-top:1px solid var(--line);padding:10px 12px calc(10px + env(safe-area-inset-bottom));z-index:5}
+.bar .row{max-width:760px;margin:0 auto;display:flex;gap:8px;align-items:center;justify-content:center}
+.bar button{border:0;border-radius:14px;background:var(--bg);color:var(--ink);font-size:22px;height:54px;min-width:54px;padding:0 12px}
+.bar #play{flex:1;max-width:230px;background:var(--acc);color:#fff;font-size:20px;font-weight:650}
+.bar #mic{font-size:15px;font-weight:600}
+.bar #mic.on{background:var(--ok);color:#fff}
+.bar .sub{max-width:760px;margin:6px auto 0;font-size:13px;color:var(--muted);text-align:center}
+details{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:10px 14px;margin:12px 0}
+summary{font-weight:650;cursor:pointer}
+label{display:flex;align-items:center;gap:10px;margin:10px 0;font-size:15px}
+select,input[type=range]{flex:1;min-width:0;font-size:15px}
+.help li{margin:4px 0;font-size:15px}
+.note{font-size:14px;color:var(--muted)}
+</style>
+</head>
+<body>
+<div class="wrap">
+  <h1>Тренажер білетів</h1>
+  <div class="tickets" id="tickets"></div>
+  <div class="status"><span class="dot" id="dot"></span><span id="status">Оберіть білет і натисніть ▶</span></div>
+  <div class="heard" id="heard"></div>
+  <div id="qs"></div>
+
+  <details class="help" open>
+    <summary>Голосові команди</summary>
+    <ul>
+      <li><b>«стоп»</b> — зупиняє на слові, яке щойно прозвучало</li>
+      <li><b>«старт»</b> — продовжує з того ж місця</li>
+      <li><b>«білет 5»</b> — відкриває білет і починає читати</li>
+      <li><b>«питання 2»</b> — переходить до питання поточного білета</li>
+      <li><b>«наступне»</b> / <b>«назад»</b> — інше питання; <b>«заново»</b> — питання з початку</li>
+    </ul>
+    <p class="note">Поки йде читання, тренажер чекає тільки «стоп». Решту команд кажіть на паузі. Торкніться будь-якого слова у відповіді, щоб читати з нього.</p>
+  </details>
+  <details>
+    <summary>Налаштування</summary>
+    <label>Швидкість <input type="range" id="rate" min="0.6" max="1.6" step="0.05" value="1"><span id="rateV">1.0</span></label>
+    <label>Голос <select id="voice"><option value="">Автоматично (українська)</option></select></label>
+    <label><input type="checkbox" id="readTitle" checked> Читати вголос назву питання</label>
+    <label><input type="checkbox" id="autoNext"> Після білета читати наступний</label>
+  </details>
+  <p class="note" id="missing"></p>
+</div>
+
+<div class="bar">
+  <div class="row">
+    <button id="prev" aria-label="Попереднє питання">⏮</button>
+    <button id="play">▶ Старт</button>
+    <button id="next" aria-label="Наступне питання">⏭</button>
+    <button id="mic">🎤 Вимк.</button>
+  </div>
+  <div class="sub" id="sub">Мікрофон потрібен для команд «стоп» і «старт»</div>
+</div>
+
+<script src="bilety.js"></script>
+<script>
+(function(){
+  'use strict';
+  var $ = function(id){ return document.getElementById(id); };
+  var B = window.BILETY || [];
+  var SR = window.SpeechRecognition || window.webkitSpeechRecognition;
+  var LANG = 'uk-UA';
+  var LS = 'bilety-trainer-v1';
+
+  // ---------- стан ----------
+  var st = { t: B.length ? B[0].n : 0, q: 0, pos: 0, rate: 1, voice: '', readTitle: true, autoNext: false, seen: {} };
+  try { var s = JSON.parse(localStorage.getItem(LS) || '{}'); for (var k in s) st[k] = s[k]; } catch(e){}
+  function save(){ try { localStorage.setItem(LS, JSON.stringify(st)); } catch(e){} }
+  function ticket(n){ for (var i = 0; i < B.length; i++) if (B[i].n === n) return B[i]; return null; }
+  if (!ticket(st.t) && B.length) { st.t = B[0].n; st.q = 0; st.pos = 0; }
+
+  var playing = false, speakId = 0, chunkTimer = null;
+  var micOn = false;
+
+  // Текст, який читається для питання: «Питання 1. Назва.\nВідповідь»
+  function parts(qi){
+    var q = ticket(st.t).qs[qi];
+    var head = st.readTitle ? 'Питання ' + (qi + 1) + '. ' : '';
+    var title = st.readTitle ? q.q + '.\n' : '';
+    return { head: head, title: q.q, spokenTitle: title, a: q.a, text: head + title + q.a, aStart: head.length + title.length };
+  }
+
+  // ---------- інтерфейс ----------
+  function renderTickets(){
+    var box = $('tickets'); box.innerHTML = '';
+    B.forEach(function(t){
+      var b = document.createElement('button');
+      b.textContent = t.n;
+      if (t.n === st.t) b.className = 'on'; else if (st.seen[t.n]) b.className = 'seen';
+      b.onclick = function(){ selectTicket(t.n, false); };
+      box.appendChild(b);
+    });
+    var have = B.map(function(t){ return t.n; }), miss = [];
+    for (var i = 1; i <= Math.max.apply(null, have.concat([20])); i++) if (have.indexOf(i) < 0) miss.push(i);
+    $('missing').textContent = miss.length ? 'Немає текстів для білетів: ' + miss.join(', ') + '.' : '';
+  }
+  var qEls = [];
+  function renderQs(){
+    var box = $('qs'); box.innerHTML = ''; qEls = [];
+    var t = ticket(st.t); if (!t) return;
+    t.qs.forEach(function(q, i){
+      var d = document.createElement('div'); d.className = 'q';
+      var h = document.createElement('div'); h.className = 'h';
+      var sm = document.createElement('small'); sm.textContent = (i + 1) + '.';
+      var tt = document.createElement('span'); tt.textContent = q.q;
+      h.appendChild(sm); h.appendChild(tt);
+      var b = document.createElement('div'); b.className = 'b'; b.textContent = q.a;
+      h.onclick = function(){ goQuestion(i, playing); };
+      b.addEventListener('click', function(e){ seekByTap(e, i); });
+      d.appendChild(h); d.appendChild(b); box.appendChild(d);
+      qEls.push({ card: d, title: tt, body: b });
+    });
+    highlight(false);
+  }
+  // Підсвічуємо слово з позиції st.pos
+  var lastScrollWord = -1, userTouchAt = 0;
+  function highlight(scroll){
+    qEls.forEach(function(e, i){
+      e.card.classList.toggle('cur', i === st.q);
+      if (e.body.childNodes.length !== 1 || e.body.firstChild.nodeType !== 3) e.body.textContent = ticket(st.t).qs[i].a;
+      if (e.title.childNodes.length !== 1 || e.title.firstChild.nodeType !== 3) e.title.textContent = ticket(st.t).qs[i].q;
+    });
+    var e = qEls[st.q]; if (!e) return;
+    var p = parts(st.q), o = st.pos, el, txt, off;
+    if (o >= p.aStart) { el = e.body; txt = p.a; off = o - p.aStart; }
+    else if (st.readTitle && o >= p.head.length) { el = e.title; txt = p.title; off = Math.min(o - p.head.length, p.title.length); }
+    else { el = e.title; txt = p.title; off = 0; }
+    var end = off; while (end < txt.length && !/\s/.test(txt[end])) end++;
+    if (end === off && off === 0 && !txt.length) return;
+    el.textContent = '';
+    el.appendChild(document.createTextNode(txt.slice(0, off)));
+    var m = document.createElement('mark'); m.textContent = txt.slice(off, end) || ' ';
+    el.appendChild(m);
+    el.appendChild(document.createTextNode(txt.slice(end)));
+    if (scroll && Date.now() - userTouchAt > 4000) {
+      var r = m.getBoundingClientRect(), barH = 170;
+      if (r.top < 70 || r.bottom > window.innerHeight - barH) {
+        window.scrollTo({ top: window.scrollY + r.top - (window.innerHeight - barH) / 2.5, behavior: 'smooth' });
+      }
+    }
+  }
+  ['touchstart', 'wheel'].forEach(function(ev){ window.addEventListener(ev, function(){ userTouchAt = Date.now(); }, { passive: true }); });
+
+  function setStatus(extra){
+    var t = ticket(st.t);
+    var where = t ? 'Білет ' + t.n + ' · питання ' + (st.q + 1) + ' з ' + t.qs.length : '';
+    $('status').textContent = where + ' · ' + (playing ? 'читаю' : 'пауза') + (extra ? ' · ' + extra : '');
+    $('play').textContent = playing ? '⏸ Стоп' : '▶ Старт';
+    $('dot').className = 'dot' + (micOn && recActive ? ' live' : '');
+    $('mic').classList.toggle('on', micOn);
+    $('mic').textContent = micOn ? '🎤 Увімк.' : '🎤 Вимк.';
+  }
+
+  // ---------- голоси ----------
+  var voices = [];
+  function quality(v){
+    var n = (v.name + ' ' + (v.voiceURI || '')).toLowerCase(), q = 0;
+    if (/premium|преміум/.test(n)) q += 3;
+    if (/enhanced|покращ|natural|neural|online|siri/.test(n)) q += 2;
+    if (/compact|eloquence/.test(n)) q -= 3;
+    return q;
+  }
+  function isUk(v){ return v.lang && v.lang.replace('_', '-').toLowerCase().indexOf('uk') === 0; }
+  function loadVoices(){
+    try { voices = speechSynthesis.getVoices() || []; } catch(e){ voices = []; }
+    var sel = $('voice'), want = st.voice;
+    while (sel.options.length > 1) sel.remove(1);
+    voices.slice().sort(function(a, b){ return (isUk(b) - isUk(a)) || (quality(b) - quality(a)) || a.name.localeCompare(b.name); })
+      .forEach(function(v){
+        var o = document.createElement('option'); o.value = v.voiceURI || v.name;
+        o.textContent = v.name + ' (' + v.lang + ')'; sel.appendChild(o);
+      });
+    sel.value = want; if (sel.value !== want) sel.value = '';
+  }
+  function pickVoice(){
+    if (!voices.length) loadVoices();
+    if (st.voice) { var c = voices.filter(function(v){ return (v.voiceURI || v.name) === st.voice; }); if (c.length) return c[0]; }
+    var uk = voices.filter(isUk).sort(function(a, b){ return quality(b) - quality(a); });
+    return uk[0] || null;
+  }
+  if ('speechSynthesis' in window) { loadVoices(); try { speechSynthesis.addEventListener('voiceschanged', loadVoices); } catch(e){ speechSynthesis.onvoiceschanged = loadVoices; } }
+
+  // ---------- читання з будь-якого місця ----------
+  // Кінець шматка: до кінця речення, але не довше ~220 знаків (iOS обриває довгі фрази)
+  function chunkEnd(text, from){
+    var max = Math.min(text.length, from + 220);
+    var re = /[.!?…;\n]/g; re.lastIndex = from + 20;
+    var m, end = -1;
+    while ((m = re.exec(text)) && m.index < max) { end = m.index + 1; if (m.index - from > 60) break; }
+    if (end < 0) {
+      if (max >= text.length) return text.length;
+      end = text.lastIndexOf(' ', max); if (end <= from + 20) end = max;
+    }
+    return end;
+  }
+  function skipSpace(text, i){ while (i < text.length && /\s/.test(text[i])) i++; return i; }
+  function wordStart(text, i){ while (i > 0 && !/\s/.test(text[i - 1])) i--; return i; }
+
+  var curChunkText = '', boundarySeen = false, chunkBase = 0, chunkStartedAt = 0;
+
+  function play(){
+    if (!('speechSynthesis' in window)) { setStatus('цей браузер не вміє озвучувати'); return; }
+    var t = ticket(st.t); if (!t) return;
+    if (st.q >= t.qs.length) { st.q = 0; st.pos = 0; }
+    playing = true; st.seen[st.t] = 1; save();
+    var id = ++speakId;
+    try { speechSynthesis.cancel(); } catch(e){}
+    setStatus(); keepAwake();
+    setTimeout(function(){ speakChunk(id); }, 250);   // iOS ігнорує speak() одразу після cancel()
+  }
+
+  function speakChunk(id){
+    if (id !== speakId || !playing) return;
+    var t = ticket(st.t), p = parts(st.q), text = p.text;
+    st.pos = skipSpace(text, st.pos);
+    if (st.pos >= text.length) {   // питання дочитане
+      if (st.q + 1 < t.qs.length) { st.q++; st.pos = 0; save(); highlight(true); setStatus(); setTimeout(function(){ speakChunk(id); }, 700); return; }
+      return ticketDone(id);
+    }
+    var from = st.pos, end = chunkEnd(text, from), piece = text.slice(from, end);
+    curChunkText = piece; chunkBase = from; boundarySeen = false; chunkStartedAt = Date.now();
+    highlight(true);
+    var u = new SpeechSynthesisUtterance(piece);
+    u.lang = LANG; u.rate = st.rate;
+    var v = pickVoice(); if (v) { try { u.voice = v; u.lang = v.lang; } catch(e){} }
+    var done = false;
+    function finish(){
+      if (done) return; done = true; clearTimeout(chunkTimer);
+      if (id !== speakId || !playing) return;
+      st.pos = end; save();
+      speakChunk(id);
+    }
+    u.onstart = function(){
+      if (id !== speakId) return;
+      chunkStartedAt = Date.now();
+      // На iOS після старту звуку мікрофон інколи «глухне» — перезапускаємо його
+      if (micOn && Date.now() - lastResultAt > 1500 && Date.now() - lastRecStart > 8000) scheduleRestart(150);
+    };
+    u.onboundary = function(e){
+      if (id !== speakId || !playing) return;
+      if (e.name && e.name !== 'word') return;
+      boundarySeen = true;
+      var np = from + (e.charIndex || 0);
+      if (np >= st.pos && np < end) { st.pos = np; highlight(true); }
+      armTimer();
+    };
+    u.onend = finish;
+    u.onerror = function(e){ if (e && (e.error === 'interrupted' || e.error === 'canceled') && id !== speakId) return; finish(); };
+    // Запасний таймер: iOS інколи не надсилає onend
+    function armTimer(){
+      clearTimeout(chunkTimer);
+      chunkTimer = setTimeout(finish, Math.max(5000, (end - st.pos) * 110 / st.rate) + 3000);
+    }
+    armTimer();
+    try { speechSynthesis.resume(); } catch(e){}
+    try { speechSynthesis.speak(u); } catch(e){ finish(); }
+  }
+
+  function ticketDone(id){
+    var idx = B.indexOf(ticket(st.t));
+    if (st.autoNext && idx + 1 < B.length) {
+      st.t = B[idx + 1].n; st.q = 0; st.pos = 0; save(); renderTickets(); renderQs();
+      setTimeout(function(){ speakChunk(id); }, 900); setStatus(); return;
+    }
+    playing = false; st.q = 0; st.pos = 0; save();
+    highlight(false); setStatus('білет дочитано');
+    sayShort('Білет ' + st.t + ' закінчено.');
+  }
+
+  // Зупинка: позиція = слово, яке звучало в цю мить
+  function stop(){
+    if (!playing) return;
+    if (!boundarySeen) {
+      // Голос не повідомляє про слова — оцінюємо місце за часом
+      var p = parts(st.q), est = chunkBase + Math.round((Date.now() - chunkStartedAt) / 1000 * 13 * st.rate);
+      est = Math.min(Math.max(chunkBase, est - 12), chunkBase + curChunkText.length - 1);
+      st.pos = wordStart(p.text, est);
+    }
+    playing = false; speakId++; clearTimeout(chunkTimer);
+    try { speechSynthesis.cancel(); } catch(e){}
+    save(); highlight(true); setStatus();
+    // Після cancel iOS часто «глушить» мікрофон — свіжий запуск, заодно очищаємо почуте
+    if (micOn) { stopRec(); scheduleRestart(200); }
+  }
+
+  function sayShort(text){
+    try {
+      var u = new SpeechSynthesisUtterance(text); u.lang = LANG; u.rate = st.rate;
+      var v = pickVoice(); if (v) { u.voice = v; u.lang = v.lang; }
+      speechSynthesis.speak(u);
+    } catch(e){}
+  }
+
+  function selectTicket(n, autoplay){
+    var t = ticket(n);
+    if (!t) { stop(); setStatus('білета ' + n + ' немає'); sayShort('Білета ' + n + ' немає.'); return; }
+    var was = playing; stop();
+    if (st.t !== n) { st.t = n; st.q = 0; st.pos = 0; }
+    save(); renderTickets(); renderQs(); window.scrollTo({ top: 0 });
+    setStatus();
+    if (autoplay || was) play();
+  }
+  function goQuestion(i, autoplay){
+    var t = ticket(st.t); if (!t) return;
+    i = Math.max(0, Math.min(t.qs.length - 1, i));
+    var was = playing; stop();
+    st.q = i; st.pos = 0; save(); highlight(false);
+    var e = qEls[i]; if (e) e.card.scrollIntoView({ block: 'start', behavior: 'smooth' });
+    setStatus();
+    if (autoplay || was) play();
+  }
+  function seekByTap(ev, qi){
+    var r = document.caretRangeFromPoint ? document.caretRangeFromPoint(ev.clientX, ev.clientY) : null;
+    if (!r && document.caretPositionFromPoint) { var cp = document.caretPositionFromPoint(ev.clientX, ev.clientY); if (cp) r = { startContainer: cp.offsetNode, startOffset: cp.offset }; }
+    if (!r) return;
+    var body = qEls[qi].body, off = 0, found = false;
+    var w = document.createTreeWalker(body, NodeFilter.SHOW_TEXT), n;
+    while ((n = w.nextNode())) { if (n === r.startContainer) { off += r.startOffset; found = true; break; } off += n.length; }
+    if (!found) return;
+    var was = playing; stop();
+    st.q = qi;
+    var p = parts(qi);
+    st.pos = wordStart(p.text, p.aStart + off);
+    save(); highlight(false); setStatus();
+    if (was) play();
+  }
+
+  // ---------- кнопки ----------
+  $('play').onclick = function(){
+    unlockSpeech();
+    if (playing) stop(); else { if (!micOn && SR) micStart(); play(); }
+  };
+  $('prev').onclick = function(){ unlockSpeech(); if (st.pos > 30) goQuestion(st.q, playing); else goQuestion(st.q - 1, playing); };
+  $('next').onclick = function(){ unlockSpeech(); goQuestion(st.q + 1, playing); };
+  $('mic').onclick = function(){ unlockSpeech(); if (micOn) micStop(); else micStart(); };
+  $('rate').value = st.rate; $('rateV').textContent = (+st.rate).toFixed(2).replace(/0$/, '');
+  $('rate').oninput = function(){ st.rate = +this.value; $('rateV').textContent = st.rate.toFixed(2).replace(/0$/, ''); save(); };
+  $('rate').onchange = function(){ if (playing) { stop(); play(); } };
+  $('voice').onchange = function(){ st.voice = this.value; save(); if (playing) { stop(); play(); } };
+  $('readTitle').checked = st.readTitle;
+  $('readTitle').onchange = function(){ var was = playing; stop(); st.readTitle = this.checked; st.pos = 0; save(); highlight(false); if (was) play(); };
+  $('autoNext').checked = st.autoNext;
+  $('autoNext').onchange = function(){ st.autoNext = this.checked; save(); };
+
+  var unlocked = false;
+  function unlockSpeech(){
+    if (unlocked || !('speechSynthesis' in window)) return; unlocked = true;
+    try { var w = new SpeechSynthesisUtterance(' '); w.volume = 0; speechSynthesis.speak(w); } catch(e){}
+    loadVoices();
+  }
+
+  // ---------- екран не гасне ----------
+  var wakeLock = null;
+  function keepAwake(){
+    if (wakeLock || document.visibilityState !== 'visible' || !(micOn || playing)) return;
+    try { navigator.wakeLock.request('screen').then(function(l){ wakeLock = l; l.addEventListener('release', function(){ wakeLock = null; }); }).catch(function(){}); } catch(e){}
+  }
+
+  // ---------- розпізнавання команд ----------
+  function norm(t){ return (t || '').toLowerCase().replace(/[ʼ'’`]/g, '').replace(/ё/g, 'е').replace(/[^\p{L}\p{N}\s]/gu, ' ').replace(/\s+/g, ' ').trim(); }
+  var STOP = /^(стоп\S*|стоб|stop\S*|зупини\S*|зупинк\S*|пауз\S*|стій|стоять|хватит|досить)$/;
+  var START = /^(старт\S*|start\S*|продовж\S*|продолж\S*|поїхали|поехали|читай|далі|дальше|play)$/;
+  var NEXT = /^(наступн\S*|следующ\S*|next)$/;
+  var PREV = /^(назад|попередн\S*|предыдущ\S*|back)$/;
+  var AGAIN = /^(заново|спочатку|сначала|повтори\S*)$/;
+  var TICKET = /^(біле\S*|биле\S*|білл\S*|ticket)$/;
+  var QUESTION = /^(питан\S*|вопрос\S*|question)$/;
+  var NUMS = [['двадцят', 20], ['девятнадц', 19], ['вісімнадц', 18], ['восемнадц', 18], ['сімнадц', 17], ['семнадц', 17], ['шістнадц', 16], ['шестнадц', 16],
+    ['пятнадц', 15], ['чотирнадц', 14], ['четырнадц', 14], ['тринадц', 13], ['дванадц', 12], ['двенадц', 12], ['одинадц', 11], ['одиннадц', 11],
+    ['десят', 10], ['девят', 9], ['вісім', 8], ['восьм', 8], ['восем', 8], ['сім', 7], ['сьом', 7], ['сем', 7], ['седьм', 7], ['шіст', 6], ['шост', 6], ['шест', 6],
+    ['пят', 5], ['чотир', 4], ['четвер', 4], ['четыр', 4], ['три', 3], ['трет', 3], ['два', 2], ['дві', 2], ['друг', 2], ['втор', 2], ['один', 1], ['одна', 1], ['перш', 1], ['перв', 1], ['раз', 1]];
+  function num(w){
+    if (!w) return 0;
+    if (/^\d+$/.test(w)) return +w;
+    for (var i = 0; i < NUMS.length; i++) if (w.indexOf(NUMS[i][0]) === 0) return NUMS[i][1];
+    return 0;
+  }
+  // Команди, знайдені в почутому тексті (по порядку)
+  function commands(text){
+    var w = norm(text).split(' '), out = [];
+    for (var i = 0; i < w.length; i++) {
+      var x = w[i];
+      if (STOP.test(x)) out.push('stop');
+      else if (START.test(x)) out.push('start');
+      else if (NEXT.test(x)) out.push('next');
+      else if (PREV.test(x)) out.push('prev');
+      else if (AGAIN.test(x)) out.push('again');
+      else if (TICKET.test(x)) { var n = num(w[i + 1]); if (n) { out.push('t' + n); i++; } }
+      else if (QUESTION.test(x)) { var m = num(w[i + 1]); if (m) { out.push('q' + m); i++; } }
+      else if (/^\d+$/.test(x) && i > 0 && /^(№|n|номер)$/.test(w[i - 1])) out.push('t' + x);
+    }
+    return out;
+  }
+  // Чи є слово-команда в тексті, який саме звучить (щоб тренажер не зупиняв сам себе)
+  function inSpoken(cmd){
+    if (!playing) return false;
+    return commands(curChunkText).indexOf(cmd) >= 0;
+  }
+  var pauseAt = 0;
+  function run(cmd){
+    if (cmd === 'stop') { if (playing && !inSpoken('stop')) { stop(); pauseAt = Date.now(); } return; }
+    if (playing) return;                      // під час читання — тільки «стоп»
+    if (Date.now() - pauseAt < 900) return;   // хвіст фрази, почутий до паузи
+    if (cmd === 'start') play();
+    else if (cmd === 'next') goQuestion(st.q + 1, true);
+    else if (cmd === 'prev') goQuestion(st.q - 1, true);
+    else if (cmd === 'again') goQuestion(st.q, true);
+    else if (cmd[0] === 't') selectTicket(+cmd.slice(1), true);
+    else if (cmd[0] === 'q') goQuestion(+cmd.slice(1) - 1, true);
+  }
+
+  var rec = null, recActive = false, restartTimer = null, fails = 0, lastResultAt = 0, lastRecStart = 0, lastActivity = 0, gotResult = false, everHeard = false;
+  var seenCmds = {};   // скільки команд уже виконано з кожного результату
+  function micWanted(){ return micOn && document.visibilityState === 'visible'; }
+  function stopRec(){
+    clearTimeout(restartTimer);
+    var r = rec; rec = null; recActive = false;
+    if (r) { r.onend = r.onresult = r.onerror = r.onstart = null; try { r.abort(); } catch(e){} }
+  }
+  function scheduleRestart(ms){ clearTimeout(restartTimer); restartTimer = setTimeout(function(){ if (micWanted()) startRec(); }, ms); }
+  function startRec(){
+    if (!SR || !micWanted()) return;
+    stopRec();
+    var r = new SR(); rec = r; seenCmds = {};
+    r.lang = LANG; r.continuous = true; r.interimResults = true;
+    try { r.maxAlternatives = 3; } catch(e){}
+    gotResult = false; lastRecStart = lastActivity = Date.now();
+    r.onstart = function(){ if (r === rec) { recActive = true; setStatus(); } };
+    r.onaudiostart = r.onspeechstart = function(){ if (r === rec) { lastActivity = Date.now(); everHeard = true; } };
+    r.onresult = function(e){
+      if (r !== rec || !micOn) return;
+      lastActivity = lastResultAt = Date.now(); gotResult = true; everHeard = true; fails = 0;
+      var shown = '';
+      for (var i = e.resultIndex; i < e.results.length; i++) {
+        var res = e.results[i], txt = res[0].transcript;
+        shown += ' ' + txt;
+        var cmds = commands(txt);
+        // Якщо в основному варіанті команди нема — дивимось інші варіанти почутого
+        if (!cmds.length) for (var j = 1; j < (res.length || 1); j++) { cmds = commands(res[j].transcript); if (cmds.length) break; }
+        var done = seenCmds[i] || 0;
+        for (var c = done; c < cmds.length; c++) run(cmds[c]);
+        seenCmds[i] = Math.max(done, cmds.length);
+      }
+      $('heard').textContent = shown.trim() ? 'Почуто: ' + shown.trim().split(' ').slice(-12).join(' ') : '';
+    };
+    r.onerror = function(e){
+      if (r !== rec) return;
+      if ((e.error === 'not-allowed' || e.error === 'service-not-allowed') && !everHeard) {
+        micOn = false; stopRec(); setStatus();
+        $('sub').textContent = 'Немає доступу до мікрофона. Дозвольте: «аА» в адресному рядку → Параметри вебсайту → Мікрофон.';
+        return;
+      }
+      if (e.error !== 'no-speech' && e.error !== 'aborted') fails++;
+    };
+    r.onend = function(){
+      if (r !== rec) return; recActive = false; setStatus();
+      if (!gotResult && Date.now() - lastRecStart < 1500) fails++;
+      if (micWanted()) scheduleRestart(fails > 2 ? Math.min(5000, 300 * Math.pow(2, fails - 2)) : 80);
+    };
+    try { r.start(); } catch(e){ fails++; scheduleRestart(1000); }
+  }
+  function micStart(){
+    if (!SR) { $('sub').textContent = 'Цей браузер не розпізнає мову — команди голосом недоступні, працюють кнопки.'; return; }
+    micOn = true; fails = 0; startRec(); keepAwake(); setStatus();
+    $('sub').textContent = 'Кажіть «стоп», «старт», «білет 5», «наступне»';
+  }
+  function micStop(){ micOn = false; stopRec(); setStatus(); $('sub').textContent = 'Мікрофон вимкнено — працюють тільки кнопки'; }
+
+  // Сторож: Safari інколи «зависає» без onend
+  setInterval(function(){
+    if (!micWanted()) return;
+    if (!rec || (!recActive && Date.now() - lastActivity > 4000) || Date.now() - lastActivity > 40000) startRec();
+  }, 3000);
+  document.addEventListener('visibilitychange', function(){
+    if (document.visibilityState === 'visible') { keepAwake(); fails = 0; if (micWanted()) startRec(); if (playing) { try { speechSynthesis.resume(); } catch(e){} } }
+    else if (playing) { /* iOS сам зупиняє озвучення у фоні */ }
+  });
+  window.addEventListener('online', function(){ fails = 0; if (micWanted()) startRec(); });
+
+  renderTickets(); renderQs(); setStatus();
+  if (!SR) $('sub').textContent = 'Розпізнавання мови недоступне в цьому браузері — працюють кнопки.';
+
+  // Для перевірки
+  window._trainer = { st: st, commands: commands, run: run, stop: stop, play: play };
+})();
+</script>
+</body>
+</html>
