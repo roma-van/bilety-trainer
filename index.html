@@ -257,10 +257,10 @@
   // ---------- читання з будь-якого місця ----------
   // Кінець шматка: до кінця речення, але не довше ~220 знаків (iOS обриває довгі фрази)
   function chunkEnd(text, from){
-    var max = Math.min(text.length, from + 220);
+    var max = Math.min(text.length, from + 300);
     var re = /[.!?…;\n]/g; re.lastIndex = from + 20;
     var m, end = -1;
-    while ((m = re.exec(text)) && m.index < max) { end = m.index + 1; if (m.index - from > 60) break; }
+    while ((m = re.exec(text)) && m.index < max) { end = m.index + 1; if (m.index - from > 120) break; }
     if (end < 0) {
       if (max >= text.length) return text.length;
       end = text.lastIndexOf(' ', max); if (end <= from + 20) end = max;
@@ -271,6 +271,7 @@
   function wordStart(text, i){ while (i > 0 && !/\s/.test(text[i - 1])) i--; return i; }
 
   var curChunkText = '', boundarySeen = false, chunkBase = 0, chunkStartedAt = 0;
+  var qToken = 0, qStartedAt = 0;
 
   function play(){
     if (!('speechSynthesis' in window)) { setStatus('цей браузер не вміє озвучувати'); return; }
@@ -279,62 +280,68 @@
     playing = true; st.seen[st.t] = 1; save();
     var id = ++speakId;
     try { speechSynthesis.cancel(); } catch(e){}
-    setStatus(); keepAwake();
-    setTimeout(function(){ speakChunk(id); }, 250);   // iOS ігнорує speak() одразу після cancel()
+    setStatus(); keepAwake(); qStartedAt = Date.now();
+    setTimeout(function(){ speakQuestion(id, true); }, 300);   // iOS ігнорує speak() одразу після cancel()
   }
 
-  function speakChunk(id){
+  // Усе питання (від поточного слова до кінця) ставимо в чергу одразу.
+  // iPhone читає шматки підряд без пауз і не чекає, поки сторінка відповість на кінець кожного речення.
+  function speakQuestion(id, first){
     if (id !== speakId || !playing) return;
     var t = ticket(st.t), p = parts(st.q), text = p.text;
     st.pos = skipSpace(text, st.pos);
     if (st.pos >= text.length) {   // питання дочитане
-      if (st.q + 1 < t.qs.length) { st.q++; st.pos = 0; save(); highlight(true); setStatus(); setTimeout(function(){ speakChunk(id); }, 700); return; }
+      if (st.q + 1 < t.qs.length) { st.q++; st.pos = 0; qStartedAt = Date.now(); save(); highlight(true); setStatus(); setTimeout(function(){ speakQuestion(id, false); }, 700); return; }
       return ticketDone(id);
     }
-    var from = st.pos, end = chunkEnd(text, from), piece = text.slice(from, end);
-    curChunkText = piece; chunkBase = from; boundarySeen = false; chunkStartedAt = Date.now();
+    var chunks = [], f = st.pos;
+    while (f < text.length) { var e = chunkEnd(text, f); chunks.push({ from: f, end: e }); f = skipSpace(text, e); }
+    var tok = ++qToken;
+    qStartedAt = Date.now();
+    chunkBase = chunks[0].from; chunkStartedAt = Date.now(); curChunkText = text.slice(chunks[0].from, chunks[0].end); boundarySeen = false;
     highlight(true);
-    var u = new SpeechSynthesisUtterance(piece);
-    u.lang = LANG; u.rate = st.rate;
-    var v = pickVoice(); if (v) { try { u.voice = v; u.lang = v.lang; } catch(e){} }
-    var done = false;
-    function finish(){
-      if (done) return; done = true; clearTimeout(chunkTimer);
-      if (id !== speakId || !playing) return;
-      st.pos = end; save();
-      speakChunk(id);
-    }
-    u.onstart = function(){
-      if (id !== speakId) return;
-      chunkStartedAt = Date.now();
-      // На iOS після старту звуку мікрофон інколи «глухне» — перезапускаємо його
-      if (micOn && Date.now() - lastResultAt > 1500 && Date.now() - lastRecStart > 8000) scheduleRestart(150);
-    };
-    u.onboundary = function(e){
-      if (id !== speakId || !playing) return;
-      if (e.name && e.name !== 'word') return;
-      boundarySeen = true;
-      var np = from + (e.charIndex || 0);
-      if (np >= st.pos && np < end) { st.pos = np; highlight(true); }
-      armTimer();
-    };
-    u.onend = finish;
-    u.onerror = function(e){ if (e && (e.error === 'interrupted' || e.error === 'canceled') && id !== speakId) return; finish(); };
-    // Запасний таймер: iOS інколи не надсилає onend
-    function armTimer(){
-      clearTimeout(chunkTimer);
-      chunkTimer = setTimeout(finish, Math.max(5000, (end - st.pos) * 110 / st.rate) + 3000);
-    }
-    armTimer();
+    var v = pickVoice();
     try { speechSynthesis.resume(); } catch(e){}
-    try { speechSynthesis.speak(u); } catch(e){ finish(); }
+    chunks.forEach(function(c, k){
+      var u = new SpeechSynthesisUtterance(text.slice(c.from, c.end));
+      u.lang = LANG; u.rate = st.rate;
+      if (v) { try { u.voice = v; u.lang = v.lang; } catch(e){} }
+      u.onstart = function(){
+        if (id !== speakId || tok !== qToken) return;
+        chunkBase = c.from; chunkStartedAt = Date.now(); curChunkText = text.slice(c.from, c.end); boundarySeen = false;
+        if (c.from > st.pos) { st.pos = c.from; highlight(true); }
+        // Мікрофон перезапускаємо лише раз, на початку читання (як у минулому тренажері)
+        if (first && k === 0 && micOn && Date.now() - lastResultAt > 1500) scheduleRestart(150);
+      };
+      u.onboundary = function(e){
+        if (id !== speakId || tok !== qToken || !playing) return;
+        if (e.name && e.name !== 'word') return;
+        boundarySeen = true;
+        var np = c.from + (e.charIndex || 0);
+        if (np >= st.pos && np < c.end) { st.pos = np; highlight(true); }
+      };
+      if (k === chunks.length - 1) u.onend = function(){ questionDone(id, tok); };
+      try { speechSynthesis.speak(u); } catch(err){}
+    });
   }
+  function questionDone(id, tok){
+    if (id !== speakId || tok !== qToken || !playing) return;
+    qToken++;
+    st.pos = parts(st.q).text.length; save();
+    speakQuestion(id, false);
+  }
+  // Запасний варіант: якщо iPhone не повідомив про кінець, а озвучення вже стихло — переходимо далі
+  setInterval(function(){
+    if (!playing || Date.now() - qStartedAt < 2000) return;
+    try { if (speechSynthesis.speaking || speechSynthesis.pending) return; } catch(e){ return; }
+    questionDone(speakId, qToken);
+  }, 800);
 
   function ticketDone(id){
     var idx = B.indexOf(ticket(st.t));
     if (st.autoNext && idx + 1 < B.length) {
       st.t = B[idx + 1].n; st.q = 0; st.pos = 0; save(); renderTickets(); renderQs();
-      setTimeout(function(){ speakChunk(id); }, 900); setStatus(); return;
+      qStartedAt = Date.now(); setTimeout(function(){ speakQuestion(id, false); }, 900); setStatus(); return;
     }
     playing = false; st.q = 0; st.pos = 0; save();
     highlight(false); setStatus('білет дочитано');
@@ -347,10 +354,10 @@
     if (!boundarySeen) {
       // Голос не повідомляє про слова — оцінюємо місце за часом
       var p = parts(st.q), est = chunkBase + Math.round((Date.now() - chunkStartedAt) / 1000 * 13 * st.rate);
-      est = Math.min(Math.max(chunkBase, est - 12), chunkBase + curChunkText.length - 1);
+      est = Math.min(Math.max(chunkBase, est - 12), p.text.length - 1);
       st.pos = wordStart(p.text, est);
     }
-    playing = false; speakId++; clearTimeout(chunkTimer);
+    playing = false; speakId++; qToken++; clearTimeout(chunkTimer);
     try { speechSynthesis.cancel(); } catch(e){}
     save(); highlight(true); setStatus();
     // Після cancel iOS часто «глушить» мікрофон — свіжий запуск, заодно очищаємо почуте
@@ -421,8 +428,8 @@
   showRate();
   $('rate').oninput = function(){ st.rate = +this.value; showRate(); save(); };
   $('rate').onchange = function(){ setRate(+this.value, true); };
-  ['slower', 'slower2'].forEach(function(id){ $(id).onclick = function(){ setRate(st.rate - 0.1); }; });
-  ['faster', 'faster2'].forEach(function(id){ $(id).onclick = function(){ setRate(st.rate + 0.1); }; });
+  ['slower', 'slower2'].forEach(function(id){ $(id).onclick = function(){ setRate(st.rate - 0.25); }; });
+  ['faster', 'faster2'].forEach(function(id){ $(id).onclick = function(){ setRate(st.rate + 0.25); }; });
   $('testVoice').onclick = function(){ unlockSpeech(); if (playing) stop(); try { speechSynthesis.cancel(); } catch(e){} setTimeout(function(){ sayShort('Так звучить цей голос на швидкості ' + String(st.rate).replace('.', ',') + '.'); }, 200); };
   $('voice').onchange = function(){ st.voice = this.value; save(); if (playing) { stop(); play(); } };
   $('readTitle').checked = st.readTitle;
