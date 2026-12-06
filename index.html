@@ -1,83 +1,126 @@
-<!doctype html>
+<!DOCTYPE html>
 <html lang="uk">
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="Білети">
+<meta name="theme-color" content="#f7f6f2">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'%3E%3Ctext y='.9em' font-size='90'%3E%F0%9F%8E%A4%3C/text%3E%3C/svg%3E">
 <title>Тренажер білетів</title>
 <style>
-:root{--bg:#f5f4f0;--card:#fff;--ink:#1c1e21;--muted:#646a72;--line:#e2e0da;--acc:#2a6f97;--mark:#ffe27a;--ok:#2f8f5b;--bad:#c0392b}
-@media (prefers-color-scheme:dark){:root{--bg:#121416;--card:#1c1f22;--ink:#ecebe7;--muted:#9aa0a7;--line:#2b2f33;--acc:#6db3dc;--mark:#7a6416}}
-*{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
-body{margin:0;background:var(--bg);color:var(--ink);font:17px/1.55 -apple-system,system-ui,"Segoe UI",Roboto,sans-serif;padding-bottom:calc(150px + env(safe-area-inset-bottom))}
-.wrap{max-width:760px;margin:0 auto;padding:12px 14px}
-h1{font-size:21px;margin:6px 0 10px}
-.tickets{display:flex;flex-wrap:wrap;gap:7px}
-.tickets button{min-width:46px;height:42px;border-radius:10px;border:1px solid var(--line);background:var(--card);color:var(--ink);font-size:17px;font-weight:600}
-.tickets button.on{background:var(--acc);border-color:var(--acc);color:#fff}
-.tickets button.seen:not(.on){border-color:var(--acc)}
-.status{display:flex;align-items:center;gap:8px;margin:12px 0 4px;font-size:15px;color:var(--muted)}
-.dot{width:10px;height:10px;border-radius:50%;background:#999;flex:none}
-.dot.live{background:var(--ok);box-shadow:0 0 0 4px rgba(47,143,91,.2)}
-.heard{font-size:13px;color:var(--muted);min-height:18px;overflow:hidden;white-space:nowrap;text-overflow:ellipsis}
-.q{background:var(--card);border:1px solid var(--line);border-radius:14px;margin:10px 0;overflow:hidden}
-.q .h{padding:12px 14px;font-weight:650;display:flex;gap:10px;cursor:pointer}
-.q .h small{color:var(--acc);font-weight:700;flex:none}
-.q .b{display:none;padding:0 14px 14px;white-space:pre-wrap;font-size:17px}
-.q.cur{border-color:var(--acc)}
-.q.cur .b{display:block}
-mark{background:var(--mark);color:inherit;border-radius:3px;padding:0 1px}
-.bar{position:fixed;left:0;right:0;bottom:0;background:var(--card);border-top:1px solid var(--line);padding:10px 12px calc(10px + env(safe-area-inset-bottom));z-index:5}
-.bar .row{max-width:760px;margin:0 auto;display:flex;gap:8px;align-items:center;justify-content:center}
-.bar button{border:0;border-radius:14px;background:var(--bg);color:var(--ink);font-size:22px;height:54px;min-width:54px;padding:0 12px}
-.bar #play{flex:1;max-width:230px;background:var(--acc);color:#fff;font-size:20px;font-weight:650}
-.bar #mic{font-size:15px;font-weight:600}
-.bar #mic.on{background:var(--ok);color:#fff}
-.bar .sub{max-width:760px;margin:6px auto 0;font-size:13px;color:var(--muted);text-align:center}
-details{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:10px 14px;margin:12px 0}
-summary{font-weight:650;cursor:pointer}
-label{display:flex;align-items:center;gap:10px;margin:10px 0;font-size:15px}
-select,input[type=range]{flex:1;min-width:0;font-size:15px}
-.help li{margin:4px 0;font-size:15px}
-.note{font-size:14px;color:var(--muted)}
+  :root { --bg:#f7f6f2; --card:#fff; --ink:#1f1f1f; --mute:#6b6b6b; --acc:#c4613a; --ok:#2f7d4f; --line:#e3e0d8; --mark:#ffe27a; }
+  * { box-sizing:border-box; -webkit-tap-highlight-color:transparent; }
+  body { margin:0; font-family:system-ui,-apple-system,Segoe UI,Roboto,sans-serif; background:var(--bg); color:var(--ink); padding-bottom:calc(96px + env(safe-area-inset-bottom)); }
+  main { max-width:720px; margin:0 auto; padding:16px; }
+  h1 { font-size:22px; margin:8px 0 4px; }
+  p.sub { color:var(--mute); margin:0 0 16px; font-size:14px; }
+  .card { background:var(--card); border:1px solid var(--line); border-radius:14px; padding:14px; margin-bottom:14px; }
+  label.t { font-weight:600; font-size:14px; display:block; margin-bottom:8px; }
+  .hint { color:var(--mute); font-size:13px; margin-top:6px; }
+  .row { display:flex; gap:10px; flex-wrap:wrap; align-items:center; }
+  button { font:inherit; font-size:17px; font-weight:600; border:0; border-radius:12px; padding:14px 20px; cursor:pointer; color:var(--ink); }
+  #mic { background:var(--acc); color:#fff; flex:1; min-width:200px; }
+  #mic.on { background:var(--ok); }
+  .sec { background:#ece9e1; color:var(--ink); font-size:15px; padding:10px 14px; }
+  .set { display:grid; grid-template-columns:1fr 1fr; gap:12px; margin-top:12px; }
+  .set > div { font-size:14px; }
+  input[type=range], select { width:100%; }
+  .speed { display:flex; gap:8px; align-items:center; }
+  .speed button { padding:8px 0; width:44px; font-size:20px; }
+  #statusLine { font-size:15px; margin-top:10px; color:var(--mute); }
+  #heard { min-height:24px; font-size:15px; color:var(--mute); }
+  .dot { display:inline-block; width:10px; height:10px; border-radius:50%; background:#bbb; margin-right:6px; vertical-align:middle; }
+  .dot.live { background:var(--ok); animation:p 1.2s infinite; }
+  @keyframes p { 50% { opacity:.3; } }
+  .tickets { display:flex; flex-wrap:wrap; gap:7px; }
+  .tickets button { min-width:46px; height:44px; padding:0 8px; border-radius:10px; border:1px solid var(--line); background:var(--bg); font-size:17px; }
+  .tickets button.on { background:var(--acc); border-color:var(--acc); color:#fff; }
+  .tickets button.seen:not(.on) { border-color:var(--acc); }
+  .q { border:1px solid var(--line); border-radius:12px; margin:10px 0; overflow:hidden; }
+  .q .h { padding:12px; font-weight:650; display:flex; gap:8px; cursor:pointer; font-size:16px; }
+  .q .h small { color:var(--acc); font-weight:700; flex:none; font-size:16px; }
+  .q .b { display:none; padding:0 12px 12px; white-space:pre-wrap; font-size:18px; line-height:1.45; }
+  .q.cur { border-color:var(--acc); }
+  .q.cur .b { display:block; }
+  mark { background:var(--mark); color:inherit; border-radius:3px; padding:0 1px; }
+  ul.help { margin:0; padding-left:20px; font-size:15px; } ul.help li { margin:3px 0; }
+  .bar { position:fixed; left:0; right:0; bottom:0; background:var(--card); border-top:1px solid var(--line); padding:10px 12px calc(10px + env(safe-area-inset-bottom)); z-index:5; }
+  .bar .in { max-width:720px; margin:0 auto; display:flex; gap:8px; align-items:center; }
+  .bar button { background:#ece9e1; height:54px; padding:0 14px; font-size:22px; }
+  .bar #play { flex:1; background:var(--acc); color:#fff; font-size:19px; }
+  .bar #play.on { background:var(--ok); }
+  .bar .sp { font-size:20px; padding:0; width:46px; }
+  .bar #rateB { font-size:15px; min-width:44px; text-align:center; color:var(--mute); }
+  @media (max-width:380px) { .bar button { padding:0 10px; } .bar .sp { width:40px; } }
 </style>
 </head>
 <body>
-<div class="wrap">
+<main>
   <h1>Тренажер білетів</h1>
-  <div class="tickets" id="tickets"></div>
-  <div class="status"><span class="dot" id="dot"></span><span id="status">Оберіть білет і натисніть ▶</span></div>
-  <div class="heard" id="heard"></div>
-  <div id="qs"></div>
+  <p class="sub">Сторінка постійно слухає мікрофон і реагує тільки на номер білета, «стоп» і «старт». Решту розмов ігнорує.</p>
 
-  <details class="help" open>
-    <summary>Голосові команди</summary>
-    <ul>
-      <li><b>«стоп»</b> — зупиняє на слові, яке щойно прозвучало</li>
-      <li><b>«старт»</b> — продовжує з того ж місця</li>
-      <li><b>«білет 5»</b> або просто <b>«п'ять»</b>: відкриває білет і починає читати</li>
-    </ul>
-    <p class="note">Усі інші слова тренажер ігнорує. Під час читання номер білета приймається тільки зі словом «білет». Торкніться будь-якого слова у відповіді, щоб читати з нього.</p>
-  </details>
-  <details>
-    <summary>Налаштування</summary>
-    <label>Швидкість <input type="range" id="rate" min="0.6" max="1.6" step="0.05" value="1"><span id="rateV">1.0</span></label>
-    <label>Голос <select id="voice"><option value="">Автоматично (українська)</option></select></label>
-    <label><input type="checkbox" id="readTitle" checked> Читати вголос назву питання</label>
-    <label><input type="checkbox" id="autoNext"> Після білета читати наступний</label>
-  </details>
-  <p class="note" id="missing"></p>
-</div>
-
-<div class="bar">
-  <div class="row">
-    <button id="prev" aria-label="Попереднє питання">⏮</button>
-    <button id="play">▶ Старт</button>
-    <button id="next" aria-label="Наступне питання">⏭</button>
-    <button id="mic">🎤 Вимк.</button>
+  <div class="card">
+    <div class="row">
+      <button id="mic">▶ Почати слухати</button>
+    </div>
+    <div id="statusLine"><span class="dot" id="dot"></span><span id="status">Вимкнено</span></div>
+    <div class="hint" id="sub"></div>
+    <div class="set">
+      <div style="grid-column:1/-1">Швидкість мовлення: <b id="rateV">1.0</b>
+        <div class="speed"><button class="sec" id="slower" type="button">−</button><input type="range" id="rate" min="0.5" max="2" step="0.05" value="1"><button class="sec" id="faster" type="button">+</button></div>
+        <span class="hint">Змінюється одразу, навіть посеред читання.</span>
+      </div>
+      <div style="grid-column:1/-1">Голос
+        <div class="row" style="flex-wrap:nowrap">
+          <select id="voice" style="flex:1"><option value="">Автоматично (найкращий доступний)</option></select>
+          <button class="sec" id="testVoice" type="button" style="padding:8px 12px">Прослухати</button>
+        </div>
+        <span class="hint">На iPhone кращий голос можна завантажити: Параметри → Доступність → Усний контент → Голоси → Українська → Леся (покращений). Після завантаження перезавантажте сторінку.</span>
+      </div>
+      <div style="grid-column:1/-1">
+        <label style="display:flex;gap:8px;align-items:center;margin:0"><input type="checkbox" id="readTitle" checked> Читати вголос назву питання</label>
+        <label style="display:flex;gap:8px;align-items:center;margin:8px 0 0"><input type="checkbox" id="autoNext"> Після білета читати наступний</label>
+      </div>
+    </div>
   </div>
-  <div class="sub" id="sub">Мікрофон потрібен для команд «стоп» і «старт»</div>
-</div>
+
+  <div class="card">
+    <label class="t">Білети</label>
+    <div class="tickets" id="tickets"></div>
+    <div class="hint" id="missing"></div>
+  </div>
+
+  <div class="card">
+    <label class="t">Почуто</label>
+    <div id="heard">—</div>
+  </div>
+
+  <div class="card">
+    <div id="qs"></div>
+    <div class="hint">Торкніться будь-якого слова, щоб читати з нього.</div>
+  </div>
+
+  <div class="card">
+    <label class="t">Команди голосом</label>
+    <ul class="help">
+      <li><b>«білет 5»</b> або просто <b>«п'ять»</b>: відкриває білет і починає читати</li>
+      <li><b>«стоп»</b>: зупиняє на слові, яке щойно прозвучало</li>
+      <li><b>«старт»</b>: продовжує з того ж місця</li>
+    </ul>
+    <div class="hint">Під час читання номер білета приймається тільки зі словом «білет».</div>
+  </div>
+</main>
+
+<div class="bar"><div class="in">
+  <button id="prev" aria-label="Попереднє питання">⏮</button>
+  <button id="play">▶ Старт</button>
+  <button id="next" aria-label="Наступне питання">⏭</button>
+  <button class="sp" id="slower2" aria-label="Повільніше">−</button>
+  <span id="rateB">1.0×</span>
+  <button class="sp" id="faster2" aria-label="Швидше">+</button>
+</div></div>
 
 <script src="bilety.js"></script>
 <script>
@@ -170,12 +213,14 @@ select,input[type=range]{flex:1;min-width:0;font-size:15px}
 
   function setStatus(extra){
     var t = ticket(st.t);
-    var where = t ? 'Білет ' + t.n + ' · питання ' + (st.q + 1) + ' з ' + t.qs.length : '';
-    $('status').textContent = where + ' · ' + (playing ? 'читаю' : 'пауза') + (extra ? ' · ' + extra : '');
+    var where = t ? 'Білет ' + t.n + ', питання ' + (st.q + 1) + ' з ' + t.qs.length : '';
+    var mic = !micOn ? 'Мікрофон вимкнено' : 'Слухаю';
+    $('status').textContent = mic + ' · ' + where + ' · ' + (playing ? 'читаю' : 'пауза') + (extra ? ' · ' + extra : '');
     $('play').textContent = playing ? '⏸ Стоп' : '▶ Старт';
+    $('play').classList.toggle('on', playing);
     $('dot').className = 'dot' + (micOn && recActive ? ' live' : '');
     $('mic').classList.toggle('on', micOn);
-    $('mic').textContent = micOn ? '🎤 Увімк.' : '🎤 Вимк.';
+    $('mic').textContent = micOn ? '■ Зупинити' : '▶ Почати слухати';
   }
 
   // ---------- голоси ----------
@@ -355,14 +400,28 @@ select,input[type=range]{flex:1;min-width:0;font-size:15px}
   // ---------- кнопки ----------
   $('play').onclick = function(){
     unlockSpeech();
-    if (playing) stop(); else { if (!micOn && SR) micStart(); play(); }
+    if (playing) stop(); else play();
   };
   $('prev').onclick = function(){ unlockSpeech(); if (st.pos > 30) goQuestion(st.q, playing); else goQuestion(st.q - 1, playing); };
   $('next').onclick = function(){ unlockSpeech(); goQuestion(st.q + 1, playing); };
   $('mic').onclick = function(){ unlockSpeech(); if (micOn) micStop(); else micStart(); };
-  $('rate').value = st.rate; $('rateV').textContent = (+st.rate).toFixed(2).replace(/0$/, '');
-  $('rate').oninput = function(){ st.rate = +this.value; $('rateV').textContent = st.rate.toFixed(2).replace(/0$/, ''); save(); };
-  $('rate').onchange = function(){ if (playing) { stop(); play(); } };
+  // Швидкість: повзунок і кнопки −/+; посеред читання — продовжуємо з того ж слова з новою швидкістю
+  var rateTimer = null;
+  function showRate(){
+    var v = (+st.rate).toFixed(2).replace(/0$/, '');
+    $('rate').value = st.rate; $('rateV').textContent = v; $('rateB').textContent = v + '×';
+  }
+  function setRate(v, now){
+    st.rate = Math.round(Math.min(2, Math.max(0.5, v)) * 100) / 100; save(); showRate();
+    clearTimeout(rateTimer);
+    if (playing) rateTimer = setTimeout(function(){ if (playing) { stop(); play(); } }, now ? 0 : 600);
+  }
+  showRate();
+  $('rate').oninput = function(){ st.rate = +this.value; showRate(); save(); };
+  $('rate').onchange = function(){ setRate(+this.value, true); };
+  ['slower', 'slower2'].forEach(function(id){ $(id).onclick = function(){ setRate(st.rate - 0.1); }; });
+  ['faster', 'faster2'].forEach(function(id){ $(id).onclick = function(){ setRate(st.rate + 0.1); }; });
+  $('testVoice').onclick = function(){ unlockSpeech(); if (playing) stop(); try { speechSynthesis.cancel(); } catch(e){} setTimeout(function(){ sayShort('Так звучить цей голос на швидкості ' + String(st.rate).replace('.', ',') + '.'); }, 200); };
   $('voice').onchange = function(){ st.voice = this.value; save(); if (playing) { stop(); play(); } };
   $('readTitle').checked = st.readTitle;
   $('readTitle').onchange = function(){ var was = playing; stop(); st.readTitle = this.checked; st.pos = 0; save(); highlight(false); if (was) play(); };
@@ -487,7 +546,7 @@ select,input[type=range]{flex:1;min-width:0;font-size:15px}
           offerTicket(i, tk, res.isFinal);
         }
       }
-      $('heard').textContent = shown.trim() ? 'Почуто: ' + shown.trim().split(' ').slice(-12).join(' ') : '';
+      $('heard').textContent = shown.trim() ? shown.trim().split(' ').slice(-20).join(' ') : '—';
     };
     r.onerror = function(e){
       if (r !== rec) return;
@@ -508,7 +567,7 @@ select,input[type=range]{flex:1;min-width:0;font-size:15px}
   function micStart(){
     if (!SR) { $('sub').textContent = 'Цей браузер не розпізнає мову — команди голосом недоступні, працюють кнопки.'; return; }
     micOn = true; fails = 0; startRec(); keepAwake(); setStatus();
-    $('sub').textContent = 'Кажіть «стоп», «старт» або номер білета';
+    $('sub').textContent = 'Скажіть номер білета, «стоп» або «старт».';
   }
   function micStop(){ micOn = false; stopRec(); setStatus(); $('sub').textContent = 'Мікрофон вимкнено — працюють тільки кнопки'; }
 
